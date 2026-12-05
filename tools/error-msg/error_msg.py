@@ -150,6 +150,28 @@ def default_header(root: Path) -> Path:
     return root.parent / "kernel/include/uapi/linux/airymax/error.h"
 
 
+def take_define(match: re.Match[str], names: dict[str, int],
+                codes: dict[int, str]) -> tuple[ErrMsg | None, str | None]:
+    """把一条 #define 转成条目；越界、重复与缺注释在这里判。
+
+    判定与登记分开：登记只在全部检查通过后发生，半条坏数据不会污染去重表。
+    """
+    name, literal, desc = match.groups()
+    code = int(literal, 0)
+    if code > 0xFFFFFFFF:
+        return None, f"{name} 数值超出 32 位无符号：{literal}"
+    if name in names:
+        return None, f"{name} 重复定义"
+    if code in codes:
+        return None, f"{name} 与 {codes[code]} 数值相同：{code}"
+    text_desc = (desc or "").strip() or FALLBACK_TEXT.get(name, "")
+    if not text_desc:
+        return None, f"{name} 缺少注释且未登记英文源文"
+    names[name] = code
+    codes[code] = name
+    return ErrMsg(code, name, text_desc), None
+
+
 def parse_header(path: Path) -> list[ErrMsg]:
     """按头文件顺序收集错误码，拒绝重复、缺注释与非法数值。"""
     try:
@@ -166,24 +188,11 @@ def parse_header(path: Path) -> list[ErrMsg]:
         match = DEFINE_RE.match(raw.strip())
         if not match:
             continue
-        name, literal, desc = match.groups()
-        code = int(literal, 0)
-        if code > 0xFFFFFFFF:
-            problems.append(f"{name} 数值超出 32 位无符号：{literal}")
-            continue
-        if name in names:
-            problems.append(f"{name} 重复定义")
-            continue
-        if code in codes:
-            problems.append(f"{name} 与 {codes[code]} 数值相同：{code}")
-            continue
-        text_desc = (desc or "").strip() or FALLBACK_TEXT.get(name, "")
-        if not text_desc:
-            problems.append(f"{name} 缺少注释且未登记英文源文")
-            continue
-        names[name] = code
-        codes[code] = name
-        entries.append(ErrMsg(code, name, text_desc))
+        entry, problem = take_define(match, names, codes)
+        if problem:
+            problems.append(problem)
+        elif entry is not None:
+            entries.append(entry)
 
     if problems:
         raise InputError("；".join(problems))
@@ -246,6 +255,92 @@ def unquote(text: str) -> str:
     return "".join(out)
 
 
+def po_quoted(line: str, prefix: str) -> str | None:
+    """取「前缀 + 引号串」里的串；格式不符返回 None。"""
+    hit = QUOTED_RE.match(line[len(prefix):])
+    return unquote(hit.group(1)) if hit else None
+
+
+class PoState:
+    """单份 .po 的解析状态：msgid/msgstr 累积、fuzzy 标记与提交。
+
+    把「逐行分派」与「状态转换」分开：分派层只认行首，状态层只管语义。
+    两者混在一个循环里时，每加一种行类型都要再叠一层分支。
+    """
+
+    def __init__(self, name: str, problems: list[str]) -> None:
+        self.name = name
+        self.problems = problems
+        self.header: dict[str, str] = {}
+        self.entries: dict[str, str] = {}
+        self.msgid: str | None = None
+        self.msgstr: list[str] = []
+        self.target = ""
+        self.fuzzy = False
+
+    def mark(self, line: str) -> None:
+        if line.startswith("#,") and "fuzzy" in line:
+            self.fuzzy = True
+
+    def new_id(self, line: str, lineno: int) -> None:
+        self.commit()
+        got = po_quoted(line, "msgid ")
+        if got is None:
+            self.problems.append(f"{self.name}:{lineno} msgid 行不可解析")
+            return
+        self.msgid = got
+        self.target = "id"
+
+    def new_str(self, line: str, lineno: int) -> None:
+        got = po_quoted(line, "msgstr ")
+        if got is None:
+            self.problems.append(f"{self.name}:{lineno} msgstr 行不可解析")
+            return
+        self.msgstr = [got]
+        self.target = "str"
+
+    def more(self, line: str) -> bool:
+        """续行；返回 False 表示这行不归任何既存条目。"""
+        hit = QUOTED_RE.match(line)
+        if not hit or self.msgid is None:
+            return False
+        if self.target == "str":
+            self.msgstr.append(unquote(hit.group(1)))
+        else:
+            self.msgid += unquote(hit.group(1))
+        return True
+
+    def commit(self) -> None:
+        if self.msgid is None:
+            return
+        value = "".join(self.msgstr)
+        if self.msgid == "":
+            for line in value.splitlines():
+                key, sep, rest = line.partition(":")
+                if sep:
+                    self.header[key.strip()] = rest.strip()
+        elif self.fuzzy:
+            self.problems.append(f"{self.name}: msgid 被标记 fuzzy：{self.msgid}")
+        elif self.msgid in self.entries:
+            self.problems.append(f"{self.name}: msgid 重复：{self.msgid}")
+        else:
+            self.entries[self.msgid] = value
+        self.msgid, self.msgstr, self.fuzzy = None, [], False
+
+    def feed(self, raw: str, lineno: int) -> None:
+        line = raw.strip()
+        if not line:
+            return
+        if line.startswith("#"):
+            self.mark(line)
+        elif line.startswith("msgid "):
+            self.new_id(line, lineno)
+        elif line.startswith("msgstr "):
+            self.new_str(line, lineno)
+        elif not self.more(line):
+            self.problems.append(f"{self.name}:{lineno} 无法识别的行")
+
+
 def parse_po(path: Path, problems: list[str]) -> tuple[dict[str, str], dict[str, str]]:
     """解析单行/多行 .po，返回（头部字段, msgid->msgstr）。"""
     try:
@@ -254,67 +349,11 @@ def parse_po(path: Path, problems: list[str]) -> tuple[dict[str, str], dict[str,
         problems.append(f"{path.name} 不可读取或不是 UTF-8：{exc}")
         return {}, {}
 
-    header: dict[str, str] = {}
-    entries: dict[str, str] = {}
-    msgid: str | None = None
-    msgstr: list[str] = []
-    target = ""
-    fuzzy = False
-
-    def commit() -> None:
-        nonlocal msgid, msgstr, fuzzy
-        if msgid is None:
-            return
-        value = "".join(msgstr)
-        if msgid == "":
-            for line in value.splitlines():
-                key, sep, rest = line.partition(":")
-                if sep:
-                    header[key.strip()] = rest.strip()
-        elif fuzzy:
-            problems.append(f"{path.name}: msgid 被标记 fuzzy：{msgid}")
-        elif msgid in entries:
-            problems.append(f"{path.name}: msgid 重复：{msgid}")
-        else:
-            entries[msgid] = value
-        msgid, msgstr, fuzzy = None, [], False
-
+    state = PoState(path.name, problems)
     for lineno, raw in enumerate(text.splitlines(), 1):
-        line = raw.strip()
-        if not line:
-            continue
-        if line.startswith("#"):
-            if line.startswith("#,") and "fuzzy" in line:
-                fuzzy = True
-            continue
-        if line.startswith("msgid "):
-            commit()
-            quoted = QUOTED_RE.match(line[len("msgid "):])
-            if not quoted:
-                problems.append(f"{path.name}:{lineno} msgid 行不可解析")
-                continue
-            msgid = unquote(quoted.group(1))
-            target = "id"
-            continue
-        if line.startswith("msgstr "):
-            quoted = QUOTED_RE.match(line[len("msgstr "):])
-            if not quoted:
-                problems.append(f"{path.name}:{lineno} msgstr 行不可解析")
-                continue
-            msgstr = [unquote(quoted.group(1))]
-            target = "str"
-            continue
-        quoted = QUOTED_RE.match(line)
-        if quoted and msgid is not None:
-            if target == "str":
-                msgstr.append(unquote(quoted.group(1)))
-            else:
-                msgid += unquote(quoted.group(1))
-            continue
-        problems.append(f"{path.name}:{lineno} 无法识别的行")
-
-    commit()
-    return header, entries
+        state.feed(raw, lineno)
+    state.commit()
+    return state.header, state.entries
 
 
 def check_catalog(path: Path, expected: set[str], problems: list[str]) -> None:

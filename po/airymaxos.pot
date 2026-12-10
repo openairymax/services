@@ -1,6 +1,6 @@
 # AirymaxOS 错误消息模板（gettext 域 airymaxos）。
 # 自动生成，请勿手改；重新生成：
-#   python3 services/tools/error-msg/error_msg.py --gen
+#   python3 services/po/error_msg.py --gen
 # 唯一数据源：kernel/include/uapi/linux/airymax/error.h [SC]
 #, fuzzy
 msgid ""

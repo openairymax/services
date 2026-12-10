@@ -1,6 +1,6 @@
 # AirymaxOS 简体中文错误消息。
 # 键为 [SC] 错误码符号名，与 error.h 一一对应；变更后运行
-#   python3 services/tools/error-msg/error_msg.py --check
+#   python3 services/po/error_msg.py --check
 # 校验覆盖率与模板一致性。
 msgid ""
 msgstr ""

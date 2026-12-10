@@ -60,8 +60,8 @@ TABLE_HEAD = """\
  * error_msg_table.c — 错误码到消息标识的映射表（自动生成，请勿手改）
  *
  * 唯一数据源：kernel/include/uapi/linux/airymax/error.h [SC]
- * 生成器：services/tools/error-msg/error_msg.py
- * 重新生成：python3 services/tools/error-msg/error_msg.py --gen
+ * 生成器：services/po/error_msg.py
+ * 重新生成：python3 services/po/error_msg.py --gen
  *
  * 错误码或注释变更后必须重新生成；ci/gates/i18n.sh 比对签入产物，
  * 漂移即判负，避免消息目录与 [SC] 契约各说各话。
@@ -112,7 +112,7 @@ const char *airy_err_text(unsigned int code)
 POT_HEAD = """\
 # AirymaxOS 错误消息模板（gettext 域 airymaxos）。
 # 自动生成，请勿手改；重新生成：
-#   python3 services/tools/error-msg/error_msg.py --gen
+#   python3 services/po/error_msg.py --gen
 # 唯一数据源：kernel/include/uapi/linux/airymax/error.h [SC]
 #, fuzzy
 msgid ""

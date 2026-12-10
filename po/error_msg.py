@@ -14,11 +14,11 @@ msgid 取错误码符号名，因此 .po 的键与契约一一对应，翻译不
 任何漂移直接判负。
 
 用法:
-    python3 services/tools/error-msg/error_msg.py --check
-    python3 services/tools/error-msg/error_msg.py --gen
+    python3 services/po/error_msg.py --check
+    python3 services/po/error_msg.py --gen
 
 选项:
-    --root DIR       服务子仓根（默认：本脚本上两级）
+    --root DIR       服务子仓根（默认：本脚本上一级）
     --header PATH    错误码头（默认：<服务子仓>/../kernel/.../error.h）
     --po-dir DIR     消息目录目录（默认：<服务子仓>/po）
 
@@ -142,8 +142,8 @@ class ErrMsg:
 
 
 def default_root() -> Path:
-    """服务子仓根：本脚本位于 <服务子仓>/tools/error-msg/。"""
-    return Path(__file__).resolve().parents[2]
+    """服务子仓根：本脚本位于 <服务子仓>/po/。"""
+    return Path(__file__).resolve().parents[1]
 
 
 def default_header(root: Path) -> Path:

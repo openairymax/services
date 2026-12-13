@@ -28,7 +28,7 @@ services/.github/
 |----------|------|------------------------|
 | `mgmt-verify.yml` | `file-integrity` + `orchestrate-leaf-ci` | Verifies the `services/` submodule dir exists; aggregates this repo's CI status into the management gate |
 | `nightly.yml` | `nightly-test-suite` + `nightly-revert-or-budget` | 72h soak and chaos suites exercise the 12 daemons and io_uring IPC paths |
-| `release.yml` | `build-and-sign` + `publish-release` | `syft services/` generates the SPDX SBOM fragment for this repo |
+| `release.yml` | `ten-gates` + `build-and-sign` + `publish-release` | `ten-gates` reruns the ten quality gates on the release tag before any build; `syft services/` generates the SPDX SBOM fragment for this repo |
 | `ssot-verify.yml` | `ssot-syntax-and-rules` + `doc-links` | Validates rule IDs referenced in services documentation |
 
 ## Development Guide

@@ -169,13 +169,13 @@ bool airy_dmn_evok(const struct airy_dmn *dmn);
 bool airy_dmn_delok(const struct airy_dmn *dmn);
 
 /*
- * IPC 通道内部操作：airy_dmn_ipcrecv() 从已注册通道读取一条完整
+ * IPC 通道内部操作：airy_dmn_recv() 从已注册通道读取一条完整
  * 消息帧，校验 Layout C 头后回调。帧过短、magic 或 payload_len 不
  * 符、摘要失配、对端关闭均返回负值；主循环据此终止，避免在失序
  * 通道上继续解释字节流。airy_dmn_crc() 按 C-S12 计算 header[0:52)
  * 与 payload 的摘要，发送与接收共用同一实现。
  */
-int airy_dmn_ipcrecv(struct airy_dmn *dmn, struct airy_dmn_evt *evt);
+int airy_dmn_recv(struct airy_dmn *dmn, struct airy_dmn_evt *evt);
 uint32_t airy_dmn_crc(const struct airy_ipc_msg_hdr *hdr,
 		      const void *payload);
 

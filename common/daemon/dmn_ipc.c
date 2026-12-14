@@ -374,7 +374,7 @@ static int dmn_crcchk(const struct airy_ipc_msg_hdr *hdr, const void *payload)
 	return 0;
 }
 
-int airy_dmn_ipcrecv(struct airy_dmn *dmn, struct airy_dmn_evt *evt)
+int airy_dmn_recv(struct airy_dmn *dmn, struct airy_dmn_evt *evt)
 {
 	struct airy_ipc_msg_hdr hdr;
 	const void *payload = NULL;

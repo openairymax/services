@@ -759,7 +759,7 @@ static void t_ipcrcv(void)
 
 	/* 短帧是终态：框架不做字节流重同步，须在独立通道上验证。 */
 	raw_short(sc[1], 64);
-	tap_ok(airy_dmn_ipcrecv(dmn, &sev) == -AIRY_EIPC_HDRSIZE,
+	tap_ok(airy_dmn_recv(dmn, &sev) == -AIRY_EIPC_HDRSIZE,
 	       "recv rejects short record");
 	close(sc[0]);
 	close(sc[1]);
@@ -768,46 +768,46 @@ static void t_ipcrcv(void)
 	h.magic = 0;
 	h.flags = AIRY_IPC_FLAG_RESERVED;
 	raw_send(c[1], &h, NULL);
-	tap_ok(airy_dmn_ipcrecv(dmn, &evt) == -AIRY_EIPC_MAGIC,
+	tap_ok(airy_dmn_recv(dmn, &evt) == -AIRY_EIPC_MAGIC,
 	       "recv checks magic before flags");
 
 	hdr_base(&h, 3);
 	h.flags = AIRY_IPC_FLAG_RESERVED;
 	raw_send(c[1], &h, NULL);
-	tap_ok(airy_dmn_ipcrecv(dmn, &evt) == -AIRY_EIPC_FLAGS,
+	tap_ok(airy_dmn_recv(dmn, &evt) == -AIRY_EIPC_FLAGS,
 	       "recv checks flags before payload length");
 
 	hdr_base(&h, 3);
 	h.reserved[1] = 5;
 	raw_hdr(c[1], &h);
-	tap_ok(airy_dmn_ipcrecv(dmn, &evt) == -AIRY_EIPC_PAYLOAD,
+	tap_ok(airy_dmn_recv(dmn, &evt) == -AIRY_EIPC_PAYLOAD,
 	       "recv checks payload length before reserved");
 
 	hdr_base(&h, 0);
 	h.reserved[1] = 5;
 	h.crc32 = 0x11111111u;
 	raw_send(c[1], &h, NULL);
-	tap_ok(airy_dmn_ipcrecv(dmn, &evt) == -AIRY_EIPC_RESERVED,
+	tap_ok(airy_dmn_recv(dmn, &evt) == -AIRY_EIPC_RESERVED,
 	       "recv checks reserved before CRC");
 
 	hdr_base(&h, 0);
 	h.crc32 = 0x11111111u;
 	raw_send(c[1], &h, NULL);
-	tap_ok(airy_dmn_ipcrecv(dmn, &evt) == -AIRY_EIPC_CRC32,
+	tap_ok(airy_dmn_recv(dmn, &evt) == -AIRY_EIPC_CRC32,
 	       "recv rejects bad CRC");
 
 	g_rcv_hits = 0;
 	hdr_base(&h, 4);
 	h.crc32 = airy_dmn_crc(&h, pl);
 	raw_send(c[1], &h, pl);
-	tap_ok(airy_dmn_ipcrecv(dmn, &evt) == 0 && g_rcv_hits == 1,
+	tap_ok(airy_dmn_recv(dmn, &evt) == 0 && g_rcv_hits == 1,
 	       "recv dispatches validated frame");
 
 	if (fcntl(c[0], F_SETFL, O_NONBLOCK)) {
 		tap_ok(false, "rcv nonblocking fd");
 	} else {
 		g_rcv_hits = 0;
-		tap_ok(airy_dmn_ipcrecv(dmn, &evt) == 0 && g_rcv_hits == 0,
+		tap_ok(airy_dmn_recv(dmn, &evt) == 0 && g_rcv_hits == 0,
 		       "recv reports no pending frame");
 	}
 

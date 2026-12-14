@@ -117,7 +117,7 @@ static int dmn_fire_one(struct airy_dmn *dmn, const struct epoll_event *ev)
 	if (!evt->used)
 		return 0;
 	if (evt->kind == AIRY_DMN_KIND_IPC)
-		return airy_dmn_ipcrecv(dmn, evt);
+		return airy_dmn_recv(dmn, evt);
 
 	return dmn_fire_fd(dmn, evt, ev);
 }

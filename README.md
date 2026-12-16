@@ -44,9 +44,7 @@ services/
 ├── README_zh.md        # Chinese translation
 ├── LICENSE             # AGPL-3.0 + Apache-2.0 dual license
 ├── NOTICE              # Copyright, trademark and third-party notices
-├── .gitignore
-└── .github/
-    └── README.md       # GitHub automation for this leaf repo
+└── .gitignore
 ```
 
 Design documents and reference distribution specifications are maintained in the
@@ -63,8 +61,8 @@ Services changes are governed by management-repository workflows (each ≤ 3 job
 | `release.yml` | `ten-gates` (ten quality gates rerun on the release tag before any build) + `build-and-sign` (SBOM scan of `services/`) + `publish-release` | Release tag |
 | `ssot-verify.yml` | `ssot-syntax-and-rules` + `doc-links` | When docs reference service rules |
 
-Language-level CI (C / shell / unit tests) is delegated to this leaf repository's
-own `.github/workflows/`.
+Language-level CI (C / shell / unit tests) is now centralized in the management repository under
+`ci/suites/services/` (workflows in `.github/workflows/`).
 
 ## Development Guide
 

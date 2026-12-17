@@ -405,23 +405,31 @@ def run_gen(root: Path, header: Path, po_dir: Path) -> int:
     return EXIT_PASS
 
 
+def _verify(path: Path, rendered: str, problems: list[str]) -> None:
+    """比对单份签入产物；读不到或内容漂移都记入问题表。"""
+    try:
+        current = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        problems.append(f"{path.name} 不可读取：{exc}")
+        return
+    if current != rendered:
+        problems.append(first_diff(path.name, current, rendered))
+
+
+def _report(problems: list[str]) -> None:
+    """把收集到的问题逐条打到 stderr，一行一条便于外部解析。"""
+    for item in problems:
+        print(f"error: {item}", file=sys.stderr)
+
+
 def run_check(root: Path, header: Path, po_dir: Path) -> int:
     entries = parse_header(header)
     problems: list[str] = []
-
-    table_path = root / "common" / "error_msg_table.c"
-    pot_path = po_dir / POT_NAME
     for path, rendered in (
-        (table_path, render_table(entries)),
-        (pot_path, render_pot(entries)),
+        (root / "common" / "error_msg_table.c", render_table(entries)),
+        (po_dir / POT_NAME, render_pot(entries)),
     ):
-        try:
-            current = path.read_text(encoding="utf-8")
-        except OSError as exc:
-            problems.append(f"{path.name} 不可读取：{exc}")
-            continue
-        if current != rendered:
-            problems.append(first_diff(path.name, current, rendered))
+        _verify(path, rendered, problems)
 
     catalogs = sorted(po_dir.glob("*.po"))
     if not catalogs:
@@ -431,8 +439,7 @@ def run_check(root: Path, header: Path, po_dir: Path) -> int:
         check_catalog(catalog, expected, problems)
 
     if problems:
-        for item in problems:
-            print(f"error: {item}", file=sys.stderr)
+        _report(problems)
         return EXIT_FAIL
 
     print(f"AIRYMAX-I18N-CHECK ok codes={len(entries)} locales={len(catalogs)}")

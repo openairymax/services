@@ -150,6 +150,17 @@ def default_header(root: Path) -> Path:
     return root.parent / "kernel/include/uapi/linux/airymax/error.h"
 
 
+def def_conflict(name: str, literal: str, code: int, names: dict[str, int],
+                 codes: dict[int, str]) -> str | None:
+    if code > 0xFFFFFFFF:
+        return f"{name} 数值超出 32 位无符号：{literal}"
+    if name in names:
+        return f"{name} 重复定义"
+    if code in codes:
+        return f"{name} 与 {codes[code]} 数值相同：{code}"
+    return None
+
+
 def take_define(match: re.Match[str], names: dict[str, int],
                 codes: dict[int, str]) -> tuple[ErrMsg | None, str | None]:
     """把一条 #define 转成条目；越界、重复与缺注释在这里判。
@@ -158,12 +169,9 @@ def take_define(match: re.Match[str], names: dict[str, int],
     """
     name, literal, desc = match.groups()
     code = int(literal, 0)
-    if code > 0xFFFFFFFF:
-        return None, f"{name} 数值超出 32 位无符号：{literal}"
-    if name in names:
-        return None, f"{name} 重复定义"
-    if code in codes:
-        return None, f"{name} 与 {codes[code]} 数值相同：{code}"
+    problem = def_conflict(name, literal, code, names, codes)
+    if problem:
+        return None, problem
     text_desc = (desc or "").strip() or FALLBACK_TEXT.get(name, "")
     if not text_desc:
         return None, f"{name} 缺少注释且未登记英文源文"
@@ -314,21 +322,26 @@ class PoState:
             self.msgid += unquote(hit.group(1))
         return True
 
-    def commit(self) -> None:
-        if self.msgid is None:
-            return
-        value = "".join(self.msgstr)
+    def _head(self, value: str) -> None:
+        for line in value.splitlines():
+            key, sep, rest = line.partition(":")
+            if sep:
+                self.header[key.strip()] = rest.strip()
+
+    def _store(self, value: str) -> None:
         if self.msgid == "":
-            for line in value.splitlines():
-                key, sep, rest = line.partition(":")
-                if sep:
-                    self.header[key.strip()] = rest.strip()
+            self._head(value)
         elif self.fuzzy:
             self.problems.append(f"{self.name}: msgid 被标记 fuzzy：{self.msgid}")
         elif self.msgid in self.entries:
             self.problems.append(f"{self.name}: msgid 重复：{self.msgid}")
         else:
             self.entries[self.msgid] = value
+
+    def commit(self) -> None:
+        if self.msgid is None:
+            return
+        self._store("".join(self.msgstr))
         self.msgid, self.msgstr, self.fuzzy = None, [], False
 
     def feed(self, raw: str, lineno: int) -> None:

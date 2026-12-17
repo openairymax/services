@@ -172,13 +172,7 @@ def take_define(match: re.Match[str], names: dict[str, int],
     return ErrMsg(code, name, text_desc), None
 
 
-def parse_header(path: Path) -> list[ErrMsg]:
-    """按头文件顺序收集错误码，拒绝重复、缺注释与非法数值。"""
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError as exc:
-        raise InputError(f"错误码头不可读取：{path}（{exc}）") from exc
-
+def collect_defs(text: str) -> tuple[list[ErrMsg], list[str]]:
     entries: list[ErrMsg] = []
     names: dict[str, int] = {}
     codes: dict[int, str] = {}
@@ -193,7 +187,17 @@ def parse_header(path: Path) -> list[ErrMsg]:
             problems.append(problem)
         elif entry is not None:
             entries.append(entry)
+    return entries, problems
 
+
+def parse_header(path: Path) -> list[ErrMsg]:
+    """按头文件顺序收集错误码，拒绝重复、缺注释与非法数值。"""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise InputError(f"错误码头不可读取：{path}（{exc}）") from exc
+
+    entries, problems = collect_defs(text)
     if problems:
         raise InputError("；".join(problems))
     if not entries:
@@ -356,14 +360,18 @@ def parse_po(path: Path, problems: list[str]) -> tuple[dict[str, str], dict[str,
     return state.header, state.entries
 
 
-def check_catalog(path: Path, expected: set[str], problems: list[str]) -> None:
-    header, entries = parse_po(path, problems)
+def check_head(path: Path, header: dict[str, str], problems: list[str]) -> None:
     locale = path.stem
     if header.get("Language") != locale:
         problems.append(f"{path.name}: Language 应为 {locale}")
     charset = header.get("Content-Type", "").lower()
     if "charset=utf-8" not in charset:
         problems.append(f"{path.name}: Content-Type 不是 UTF-8")
+
+
+def check_catalog(path: Path, expected: set[str], problems: list[str]) -> None:
+    header, entries = parse_po(path, problems)
+    check_head(path, header, problems)
 
     missing = sorted(expected - set(entries))
     if missing:

@@ -350,12 +350,18 @@ class PoState:
             return
         if line.startswith("#"):
             self.mark(line)
-        elif line.startswith("msgid "):
+            return
+        if not self._entry(line, lineno):
+            self.problems.append(f"{self.name}:{lineno} 无法识别的行")
+
+    def _entry(self, line: str, lineno: int) -> bool:
+        if line.startswith("msgid "):
             self.new_id(line, lineno)
         elif line.startswith("msgstr "):
             self.new_str(line, lineno)
         elif not self.more(line):
-            self.problems.append(f"{self.name}:{lineno} 无法识别的行")
+            return False
+        return True
 
 
 def parse_po(path: Path, problems: list[str]) -> tuple[dict[str, str], dict[str, str]]:
@@ -382,6 +388,11 @@ def check_head(path: Path, header: dict[str, str], problems: list[str]) -> None:
         problems.append(f"{path.name}: Content-Type 不是 UTF-8")
 
 
+def _empty(expected: set[str], entries: dict[str, str]) -> list[str]:
+    shared = expected & set(entries)
+    return sorted(key for key in shared if not entries[key])
+
+
 def check_catalog(path: Path, expected: set[str], problems: list[str]) -> None:
     header, entries = parse_po(path, problems)
     check_head(path, header, problems)
@@ -396,7 +407,7 @@ def check_catalog(path: Path, expected: set[str], problems: list[str]) -> None:
         problems.append(
             f"{path.name}: 多出 {len(extra)} 条消息（{', '.join(extra[:4])}…）"
         )
-    empty = sorted(key for key in expected & set(entries) if not entries[key])
+    empty = _empty(expected, entries)
     if empty:
         problems.append(
             f"{path.name}: {len(empty)} 条未翻译（{', '.join(empty[:4])}…）"
@@ -443,21 +454,34 @@ def _report(problems: list[str]) -> None:
         print(f"error: {item}", file=sys.stderr)
 
 
+def _rendered(root: Path, po_dir: Path,
+              entries: list[ErrMsg]) -> list[tuple[Path, str]]:
+    return [
+        (root / "common" / "error_msg_table.c", render_table(entries)),
+        (po_dir / POT_NAME, render_pot(entries)),
+    ]
+
+
+def _names(entries: list[ErrMsg]) -> set[str]:
+    return {entry.name for entry in entries} | {"Unknown error"}
+
+
+def _checked(catalogs: list[Path], expected: set[str],
+             problems: list[str]) -> None:
+    for catalog in catalogs:
+        check_catalog(catalog, expected, problems)
+
+
 def run_check(root: Path, header: Path, po_dir: Path) -> int:
     entries = parse_header(header)
     problems: list[str] = []
-    for path, rendered in (
-        (root / "common" / "error_msg_table.c", render_table(entries)),
-        (po_dir / POT_NAME, render_pot(entries)),
-    ):
+    for path, rendered in _rendered(root, po_dir, entries):
         _verify(path, rendered, problems)
 
     catalogs = sorted(po_dir.glob("*.po"))
     if not catalogs:
         problems.append(f"{po_dir} 下没有任何 .po 目录")
-    expected = {entry.name for entry in entries} | {"Unknown error"}
-    for catalog in catalogs:
-        check_catalog(catalog, expected, problems)
+    _checked(catalogs, _names(entries), problems)
 
     if problems:
         _report(problems)
@@ -465,6 +489,20 @@ def run_check(root: Path, header: Path, po_dir: Path) -> int:
 
     print(f"AIRYMAX-I18N-CHECK ok codes={len(entries)} locales={len(catalogs)}")
     return EXIT_PASS
+
+
+def _paths(args: argparse.Namespace) -> tuple[Path, Path, Path]:
+    root = (args.root or default_root()).resolve()
+    header = (args.header or default_header(root)).resolve()
+    po_dir = (args.po_dir or root / "po").resolve()
+    return root, header, po_dir
+
+
+def _mode(args: argparse.Namespace, root: Path, header: Path,
+          po_dir: Path) -> int:
+    if args.gen:
+        return run_gen(root, header, po_dir)
+    return run_check(root, header, po_dir)
 
 
 def main(argv: list[str]) -> int:
@@ -476,15 +514,10 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--header", type=Path, help="错误码头路径")
     parser.add_argument("--po-dir", type=Path, help="消息目录目录")
     args = parser.parse_args(argv)
-
-    root = (args.root or default_root()).resolve()
-    header = (args.header or default_header(root)).resolve()
-    po_dir = (args.po_dir or root / "po").resolve()
+    root, header, po_dir = _paths(args)
 
     try:
-        if args.gen:
-            return run_gen(root, header, po_dir)
-        return run_check(root, header, po_dir)
+        return _mode(args, root, header, po_dir)
     except InputError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_FAIL

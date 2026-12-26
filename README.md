@@ -66,7 +66,7 @@ Language-level CI (C / shell / unit tests) is now centralized in the management 
 
 ## Development Guide
 
-- **Branch**: `feature/official-hubs-01` (the management repo stays on `main`).
+- **Branch**: `main` (the management repo stays on `main`).
 - **DCO**: every commit must be `Signed-off-by` (`git commit -s`).
 - **Commit prefix**: `services:`.
 - **Code style**: C — tab-8, 80 cols (`.clang-format`); shell — `shellcheck`; run `make format-check`.
